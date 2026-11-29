@@ -11,6 +11,8 @@
 #   - --install-location / 配合载荷里的 Applications/xxx.app；
 #   - postinstall 用 $3 定位目标卷，兼容装到非系统盘。
 #   - 不签名（ad-hoc / 无签名）：postinstall 里清隔离 + spctl --add 兜底。
+#   - pkgbuild 底层 xar 会在「输出 pkg 所在目录」创建隐藏的 xar.* 临时文件；
+#     因此先在 /tmp 的 staging 目录生成，再移动到目标，桌面/仓库不会留垃圾。
 
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -30,7 +32,8 @@ esac
 command -v pkgbuild >/dev/null || { echo "错误：系统缺少 pkgbuild"; exit 1; }
 
 STAGE="$(mktemp -d /tmp/dictconv-pkg.XXXXXX)"
-trap 'rm -rf "$STAGE"' EXIT
+# 所有中间文件（staging root、scripts、xar 临时文件、临时 pkg）都只在 /tmp 里生成。
+trap 'rm -rf "$STAGE"' EXIT INT TERM
 mkdir -p "$STAGE/root/Applications" "$STAGE/scripts"
 cp -R "$SRC_APP" "$STAGE/root/Applications/苹果字典转换器.app"
 # pkgbuild 只认固定文件名的钩子：postinstall（无 .sh 扩展名）。
@@ -42,8 +45,11 @@ chmod +x "$STAGE/scripts/postinstall"
 IDENT="cn.workbuddy.dictionaryconverter.pkg"
 VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$SRC_APP/Contents/Info.plist" 2>/dev/null || echo 1.1.0)"
 
+# xar 的临时文件只会出现在 TMP_PKG 所在的 /tmp staging 目录，随 trap 一起清掉。
+TMP_PKG="$STAGE/$APP_VARIANT.pkg"
+
 echo ">>> 打包 $APP_VARIANT：$SRC_APP -> $OUT"
-echo "    identifier=$IDENT version=$VER"
+echo "    identifier=$IDENT version=$VER（临时文件均在 $STAGE）"
 pkgbuild \
   --root "$STAGE/root" \
   --scripts "$STAGE/scripts" \
@@ -51,7 +57,11 @@ pkgbuild \
   --version "$VER" \
   --install-location / \
   --ownership recommended \
-  "$OUT"
+  "$TMP_PKG"
+
+# 同卷 rename 为原子操作；跨卷时 mv 自行完成拷贝，也不会在目标目录留 xar.*。
+mkdir -p "$(dirname "$OUT")"
+mv -f "$TMP_PKG" "$OUT"
 
 echo ">>> 完成：$OUT"
 echo "    校验：pkgutil --payload-files \"$OUT\" | head"

@@ -112,22 +112,25 @@ CONVERT="$APP/Contents/Resources/scripts/convert.py"
 ```bash
 # 通用版：一个包通吃
 hdiutil create -volname "苹果字典转换器" -srcfolder "苹果字典转换器（通用版）.app" \
-  -ov -format UDZO "DictConverter-1.1.0-universal.dmg"
+  -ov -format UDZO "DictConverter-1.1.1-universal.dmg"
 
 # 按架构分发时分别打（x86_64 版在 Intel 上原生，arm64 版在 Apple Silicon 上需 Rosetta）
 hdiutil create -volname "苹果字典转换器" -srcfolder "苹果字典转换器（64位原生版）.app" \
-  -ov -format UDZO "DictConverter-1.1.0-x86_64.dmg"
+  -ov -format UDZO "DictConverter-1.1.1-x86_64.dmg"
 hdiutil create -volname "苹果字典转换器" -srcfolder "苹果字典转换器（Arm64版）.app" \
-  -ov -format UDZO "DictConverter-1.1.0-arm64.dmg"
+  -ov -format UDZO "DictConverter-1.1.1-arm64.dmg"
 ```
 
 也可以打成 **PKG 安装包**（安装到 `/Applications/苹果字典转换器.app`，安装后自动清隔离、补执行位、加 Gatekeeper 白名单）：
 
 ```bash
-bash packaging/build_pkg.sh arm64   ~/Desktop/苹果字典转换器-arm64.pkg
-bash packaging/build_pkg.sh x86_64  ~/Desktop/苹果字典转换器-x86_64.pkg
-bash packaging/build_pkg.sh universal ~/Desktop/苹果字典转换器-universal.pkg
+bash packaging/build_pkg.sh arm64     dist/DictConverter-1.1.1-arm64.pkg
+bash packaging/build_pkg.sh x86_64    dist/DictConverter-1.1.1-x86_64.pkg
+bash packaging/build_pkg.sh universal dist/DictConverter-1.1.1-universal.pkg
 ```
+
+所有中间文件（staging 目录、`xar.*`、临时 pkg）都只在 `/tmp` 下生成，脚本退出时自动清理；
+成品以 `mv` 落到目标路径，桌面和仓库里不会留下临时文件。
 
 `packaging/postinstall.sh` 是安装器完成后自动执行的脚本（清 `com.apple.quarantine`、`chmod +x` 内置工具、`chown root:wheel`、`spctl --add`、弹通知）。package identifier 固定为无斜杠的 `cn.workbuddy.dictionaryconverter.pkg`——带层级的 identifier 会触发安装器 Code=110「BOM 不存在」。
 
